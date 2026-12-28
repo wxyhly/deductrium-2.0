@@ -90,7 +90,7 @@ export const initialCreativeRules =
         d{.}:ax: ⊢$A∈{$B}↔$A=$B;
         d{..}:ax: ⊢$A∈{$B,$C}↔$A=$B∨$A=$C;
         dpair:ax: ⊢($A,$B)={{$A},{$A,$B}};
-        dpr:ax: ⊢∃$x:∃$y:$A=($x,$y)→$A=(pr1($A),pr2($A));
+        dpr:ax: #nf($A,$x $y)⊢∃$x:∃$y:$A=($x,$y)→$A=(pr1($A),pr2($A));
         d\\c:ax: #nf($A,$x),#nf($B,$x)⊢$A⊂$B↔∀$x:($x∈$A→$x∈$B);
         dunion:ax: #nf($A,$x),#nf($B,$x)⊢$A∈union($B)↔∃$x:($A∈$x∧$x∈$B);
         d\\u:ax: ⊢$A∈$B∪$C↔$A∈$B∨$A∈$C;
