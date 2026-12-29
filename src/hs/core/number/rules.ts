@@ -82,7 +82,7 @@ export const numberRules = String.raw`
         dR:ax: ⊢ℝ={a∈pow(ℚ)|DdkCut(a)};
         dR+:ax: ⊢∀x:∀y:(x∈ℝ→y∈ℝ→x+y={z∈ℚ|∃m:∃n:(m∈x∧n∈y∧z=m+n)});
         dR-:ax: ⊢∀x:∀y:(x∈ℝ→y∈ℝ→x-y={z∈ℚ|∃m:∃n:(m∈x∧n∈ℚ＼y∧z=m-n)});
-        dR*1:ax: ⊢∀x:∀y:(x∈ℝ→y∈ℝ→∀m:(m∈ℚ＼x→m≥0q)→∀m:(m∈ℚ＼y→m≥0q)→x*y={z∈ℚ|¬∃m:∃n:(m∈ℚ＼x∧n∈ℚ＼y∧z=m*n)});
+        dR*1:ax: ⊢∀x:∀y:(x∈ℝ→y∈ℝ→x≥0r→y≥0r→x*y={z∈ℚ|¬0q≤z∨∃m:∃n:(m∈x∧n∈y∧0q≤m∧0q≤n∧z=m*n)});
         dR*2:ax: ⊢∀x:∀y:(x∈ℝ→y∈ℝ→(x*y=0r-(0r-x)*y∧x*y=0r-x*(0r-y)));
         dR/1:ax: ⊢∀x:∀y:(x∈ℝ→y∈ℝ→0q∈x→y/x=y*{z∈ℚ|z≤0q∨∃m:(m∈ℚ＼x∧¬m≤0q∧z≤1q/m∧¬z=1q/m)});
         dR/2:ax: ⊢∀x:∀y:(x∈ℝ→y∈ℝ→¬y=0r→x/(0r-y)=0r-x/y);
