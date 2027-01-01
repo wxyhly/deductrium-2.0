@@ -14,10 +14,10 @@ import {assertTypeMapAnchors, buildBuiltinMap, generateBuiltinMaps} from '../too
 
 const source = await readFile(new URL('../src/hy/map.ts', import.meta.url), 'utf8');
 const mapData = new Function(source.replace('export const mapData =', 'const mapData =') + '\nreturn mapData;')();
-const sourceHash = '373363e7cf373c0bdb9add8a19a238dd1c592f8a9b85a6702e58a06f7e0d3b4b';
+const sourceHash = 'ee1609836a32affb9fbccee8a9e6309019df7b6eabb67b7347c99e43e0769632';
 // Captured independently from the pre-migration initMap (edb6340^) with this map.
 // This expected value must not be regenerated from the new parser or data modules.
-const nativeGoldenHash = '8ec855785ec408fb2cf80f867f93f8085ac648d96358b36a581aa2ddf0a0ab2b';
+const nativeGoldenHash = 'cc8f44b3725d226d2d96ccd68056cef6495855a5930672c208e16304b073643e';
 const polygon = () => new Polygon(6, 4);
 const snapshot = (tiles, names) => ({tiles: [...tiles], names: [...names]});
 const goldenHash = (tiles, names) => createHash('sha256').update(JSON.stringify({

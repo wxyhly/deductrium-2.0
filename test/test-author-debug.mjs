@@ -1,3 +1,4 @@
+import {savedKnowledgeId} from '../js/pg/unlocks.js';
 // Run against the production JavaScript from the normal build.
 import assert from 'node:assert/strict';
 import fs from 'node:fs';
@@ -18,7 +19,7 @@ function environment() {
     const entries=new Map([['deductrium2_survival','REAL survival'],['deductrium2_creative','REAL creative'],
         ['deductrium2_world-review','REAL world'],...[0,1,2,3].map(i=>['deductrium2_slot'+i,'REAL slot '+i])]);
     const protectedEntries=new Map(entries), writes=[], timers=new Map(); let timer=0, failWrite=false, migrations=0;
-    const context=vm.createContext({structuredClone,URLSearchParams,authorDebugSaveMode,Error,
+    const context=vm.createContext({structuredClone,URLSearchParams,authorDebugSaveMode,savedKnowledgeId,Error,
         console:{log(){},error(){}},LZString:{compressToUTF16:value=>value,decompressFromUTF16:value=>value},
         localStorage:{getItem:key=>entries.get(key)??null,setItem(key,value){if(failWrite)throw Error('quota exceeded');writes.push(key);entries.set(key,String(value));}},
         setTimeout:fn=>{timers.set(++timer,fn);return timer;},clearTimeout:id=>timers.delete(id),
@@ -32,7 +33,7 @@ function environment() {
     }});
     const game={hsLayer:layer('HS original'),ttLayer:layer('TT original'),hyLayer:{...layer('HY original'),world:{currentOrd:[1]}},
         gotRewards:new Set(['reward']),destructedGates:new Set(['gate']),gotAchievements:new Set(['achievement']),
-        unlockedInfos:new Set(['info']),deductrium:10,typeDeductrium:2,modBalances:{},deductriumConsumed:3,typeDeductriumConsumed:1,
+        unlockedInfos:new Set(['mec:mod:review::info']),deductrium:10,typeDeductrium:2,modBalances:{},deductriumConsumed:3,typeDeductriumConsumed:1,
         tilesParcour:4,maxOrd:[1],nextOrd:[1],ordBase:15,mapScript:createMapScriptState({keys:['initial'],done:['old'],eventDone:{door:['touch']}}),
         getCurrentLayer(){return this.layer??'P-layer';},switchLayer(value){this.layer=value;},
         currencyBalances(){return {reasoning:this.deductrium,type:this.typeDeductrium,...this.modBalances};},validateBalances:validateCurrencyBalances,

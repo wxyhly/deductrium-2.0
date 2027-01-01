@@ -7,7 +7,7 @@ import { createRulePreview } from "./gui/rule-preview.js";
 import { AST, MatchTable } from "./core/ast.js";
 import { Deduction, Proposition } from "./core/deduction.js";
 import { HilbertSystem } from "./core/core.js";
-import { HSError, HSErrorInfo } from "./core/error.js";
+import { HSError, HSErrorInfo, isHSErrorInfo } from "./core/error.js";
 import { AtomSolver } from "./core/assert.js";
 import { MSBT, MCPT, MCNT } from "./core/combine.js";
 import { NodeType } from "../asttype.js";
@@ -344,9 +344,9 @@ export class HSLayer {
                     const names: string[] = [];
                     const collect = (nodes: ListNode[]) => { for (const n of nodes) { if (n.children) collect(n.children); else names.push(n.name); } };
                     collect(r.children);
-                    if (names.length) this.cmdEngine.run("del " + names.join(","));
+                    if (names.length) this.cmdEngine.run("del " + names.map(name => JSON.stringify(name)).join(","));
                     else { this.ruleListView.deleteNode(r.uuid); if (r === this.activeRuleFolder) this.activeRuleFolder = null; this.ruleListView.refresh(); }
-                } else this.cmdEngine.run("del " + r.name);
+                } else this.cmdEngine.run("del " + JSON.stringify(r.name));
             } else if (action === "load") {
                 this.cmdEngine.run("inln " + r.name);
             } else if (action === "inspect") {
@@ -764,7 +764,15 @@ export class HSLayer {
                 try {
                     view.addRules(`${name}:${original.toString()};${original.error!.cmds}`);
                     const rule = view.hilbertSystem.rules.get(name)!;
-                    if (rule.error) continue;
+                    if (rule.error) {
+                        // Once a forward reference resolves, report the actual replay error.
+                        const cause = original.error?.cause;
+                        if (isHSErrorInfo(cause) && cause.type === "dname404") {
+                            const dependency = this.hilbertSystem.rules.get(cause.ruleName);
+                            if (dependency && !dependency.error) original.error = rule.error;
+                        }
+                        continue;
+                    }
                     this.hilbertSystem.rules.set(name, rule);
                     if (this.mapScriptRules?.get(name) === original) this.mapScriptRules.set(name, rule);
                     pending.delete(name);
@@ -934,7 +942,7 @@ export class HSLayer {
     }
     private unlockEditingCommands() {
         defineCommand("del", args => {
-            if (!args.length) return this.editRequest(LangMgr.text.editTargets);
+            if (!args.length) return this.editRequest(LangMgr.text.editTargets, text => new AST(NodeType.ATOM_ITEM, text));
             const selected = this.editSelection(args, "del", 1);
             if (selected.next) return selected.next;
             if (args.length > selected.end + 1) throw LangMgr.text.editAnswer;
@@ -1127,14 +1135,16 @@ export class HSLayer {
         if (!command || command === "m") defineCommand('m', (args: AST[]) => {
             if (args.length === 0) {
                 this.hilbertSystem.checkConclusionInPropList();
-                this.cmdInput.setParserArgs("dname");
+                this.cmdInput.setParserArgs("name");
                 let i = 1;
                 while (true) { if (!this.hilbertSystem.rules.get("s" + i)) break; i++; }
                 return {
                     prompt: LangMgr.text.plsEnterNewRule, default: this.sheetGui.sheets[this.sheetGui.activeIndex].rerecord?.name ?? "s" + i, parse: e => {
                         let ast: AST;
                         try {
-                            ast = new HSParser().parse(e, "dname");
+                            const name = e.trim();
+                            this.hilbertSystem.checkDname(name);
+                            ast = new AST(NodeType.ATOM_DNAME, name);
                             return { success: true, value: ast };
                         } catch (e) {
                             return { success: false, error: e as HSErrorInfo }
@@ -1454,7 +1464,7 @@ export class HSLayer {
     private msbtExec(args: AST[]) {
         this.hilbertSystem.msbt(args);
     }
-    addRules(data: string) {
+    addRules(data: string, options: { keepRules?: ReadonlySet<string>; refresh?: boolean; builtin?: boolean } = {}) {
         const context = this.hilbertSystem.saveContext();
         this.hilbertSystem.loadContext(this.hilbertSystem.createEmptyContext());
         // a/d 公理占位符恢复：存档行 (uuid)name:ax:. → 替换为 init 定义行（保留 uuid 与文件夹位置）
@@ -1498,6 +1508,10 @@ export class HSLayer {
             }
             const name = content.slice(0, content.indexOf(":")).trim();
             const container = stack[stack.length - 1];
+            if (options.keepRules?.has(name)) {
+                container.push({ name, uuid });
+                continue;
+            }
             try {
                 let rest = content.slice(content.indexOf(":") + 1).trim();
                 let ax = false;
@@ -1554,7 +1568,8 @@ export class HSLayer {
             }
         }
         this.hilbertSystem.loadContext(context);
-        this.ruleListView.refresh();
+        if (options.builtin) this.serde.captureBuiltins();
+        if (options.refresh !== false) this.ruleListView.refresh();
     }
     refresh() {
         this.propListView.refresh();
@@ -1562,7 +1577,7 @@ export class HSLayer {
         this.refreshRerecord();
     }
     serialize() { return this.serde.serialize() }
-    deserialize(data: any) { this.navigator.close(); return this.serde.deserialize(data) }
+    deserialize(data: any, builtinRules?: string) { this.navigator.close(); return this.serde.deserialize(data, builtinRules) }
     captureCommandDraft(): string | undefined {
         if (this.cmdEngine.isExecuting()) throw new Error(LangMgr.text.languageFinishCommand);
         return this.navigator.active ? undefined : this.cmdInput.getValue();

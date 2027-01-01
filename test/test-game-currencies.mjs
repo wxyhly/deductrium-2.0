@@ -1,3 +1,5 @@
+import { savedKnowledgeId, rewardKnowledgeIds, tileKnowledgeIds } from '../js/pg/unlocks.js';
+import { kbFullId } from '../js/pg/main.js';
 // Run after the normal TypeScript build: node --test test/test-game-currencies.mjs.
 // Standalone fixture mirrors test-survival-world.mjs; no production callbacks are replaced.
 // Exercise shipped production modules without TypeScript/runtime-hook dependencies.
@@ -99,7 +101,7 @@ function makeGame(data, mode = 'survival', tiles = []) {
     saved = data; confirmations = 0; confirmResult = true;
     const Game = new Function('window', 'document', 'confirm', 'initialCreativeRules', 'initialSurvivalRules',
         'HSLayer', 'TTLayer', 'HyLayer', 'blockMap', 'nameMap', 'TileBlockType', 'LangMgr',
-        'ProgressLayer', 'kbFullId', 'SaveLoad', 'HSParser', 'calcMaxReachOrd', 'cmp', 'printOrd',
+        'savedKnowledgeId', 'rewardKnowledgeIds', 'tileKnowledgeIds', 'ProgressLayer', 'kbFullId', 'SaveLoad', 'HSParser', 'calcMaxReachOrd', 'cmp', 'printOrd',
         'tileColor', 'tileTextColor', 'tileDisplayText', 'stringifyDeductriumAmout',
         'editorPreview', 'editorPreviewSaveMode', 'createMapScriptState', 'parseMapScript', 'planMapScript', 'createMapScriptEngine',
         'activeWorld','activeWorldSaveMode','createCurrencyBalances','lobbyBank','redeemMapBankOffer',
@@ -108,7 +110,7 @@ function makeGame(data, mode = 'survival', tiles = []) {
         { location: { search: mode === 'creative' ? '?creative' : '' } }, documentBoundary,
         () => { confirmations++; return confirmResult; }, initialCreativeRules, initialSurvivalRules,
         HSBoundary, TTBoundary, HyBoundary, blockMap, nameMap, Type, LangMgr,
-        ProgressBoundary, id => id, SaveBoundary, HSParser, calcMaxReachOrd, cmp, printOrd,
+        savedKnowledgeId, rewardKnowledgeIds, tileKnowledgeIds, ProgressBoundary, kbFullId, SaveBoundary, HSParser, calcMaxReachOrd, cmp, printOrd,
         tileColor, tileTextColor, tileDisplayText, stringifyDeductriumAmout,
         false, ()=>'unused', createMapScriptState, parseMapScript, planMapScript, createMapScriptEngine, undefined,undefined,createCurrencyBalances,lobbyBank,redeemMapBankOffer,
         [],[],captureModWorlds,prepareModSave,

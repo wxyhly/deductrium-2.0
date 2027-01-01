@@ -13,6 +13,7 @@ import { HyLayer } from "./hy/gui.js";
 import { blockMap, nameMap, TileBlockType, editorPreview, editorPreviewSaveMode } from "./hy/maploader.js";
 import { LangMgr } from "./lang.js";
 import { ProgressLayer, kbFullId } from "./pg/main.js";
+import { savedKnowledgeId, rewardKnowledgeIds, tileKnowledgeIds } from "./pg/unlocks.js";
 import { SaveLoad } from "./saveload.js";
 import { calcMaxReachOrd, cmp, printOrd } from "./hy/ordinal.js";
 import { tileColor, tileTextColor, tileDisplayText } from "./hy/appearance.js";
@@ -89,7 +90,7 @@ class Game {
         };
     }, (data) => {
         if (data.hs)
-            this.hsLayer.deserialize(data.hs);
+            this.hsLayer.deserialize(data.hs, gameMode === "creative" ? initialCreativeRules : undefined);
         if (data.tt)
             this.ttLayer.deserialize(data.tt);
         if (gameMode === "survival") {
@@ -101,7 +102,8 @@ class Game {
             this.gotRewards = new Set(data.rw);
             this.destructedGates = new Set(data.dg);
             this.gotAchievements = new Set(data.ac);
-            this.unlockedInfos = new Set(data.in);
+            this.unlockedInfos = new Set((Array.isArray(data.in) ? data.in : [])
+                .map(savedKnowledgeId).filter((id) => id !== undefined));
             this.deductrium = data.D ?? 0;
             this.deductriumConsumed = data.DC ?? 0;
             const balances = this.validateBalances(data.balances ?? { reasoning: data.D ?? 0, type: 0 });
@@ -177,7 +179,7 @@ class Game {
             this.showLayerButton("D-layer", true);
             this.showLayerButton("P-layer", true);
             if (firstLoad) {
-                this.hsLayer.addRules(initialCreativeRules);
+                this.hsLayer.addRules(initialCreativeRules, { builtin: true });
                 this.switchLayer("P-layer");
             }
             this.hsLayer.unlockBasicPropCmd();
@@ -412,6 +414,7 @@ class Game {
             for (const effect of plan.effects) {
                 if (effect.op === "reward") {
                     this.gotRewards.add(effect.id);
+                    this.unlockInfos(rewardKnowledgeIds(effect.id));
                     this.applyUnlockEffect({ type: TileBlockType.Road, name: effect.id, text: "", data: {} });
                 }
                 else if (effect.op === "message")
@@ -558,22 +561,21 @@ class Game {
     }
     // 解锁知识（通过带 data.info 的方块或获得同名 reward 时调用）
     unlockInfo(id) {
-        if (Array.isArray(id)) {
-            for (const entry of id)
-                this.unlockInfo(entry);
-            return;
-        }
-        if (typeof id !== 'string')
-            return;
+        this.unlockInfos([id]);
+    }
+    unlockInfos(ids, notify = true) {
         if (gameMode === "creative")
             return;
-        const full = kbFullId(id);
-        // 仅接受知识库条目（sym:/mec: 前缀）；未知 identifier 忽略
-        if (!full.startsWith("sym:") && !full.startsWith("mec:"))
+        let changed = false;
+        for (const id of ids) {
+            const full = savedKnowledgeId(id);
+            if (!full || this.unlockedInfos.has(full))
+                continue;
+            this.unlockedInfos.add(full);
+            changed = true;
+        }
+        if (!changed || !notify)
             return;
-        if (this.unlockedInfos.has(full))
-            return;
-        this.unlockedInfos.add(full);
         this.progressLayer.refreshSymbols();
         this.progressLayer.refreshKnowledge();
         this.saveload.notifySave();
@@ -665,6 +667,7 @@ class Game {
         for (const layer of ["D-layer", "P-layer", "T-layer"])
             this.showLayerButton(layer, false);
         for (const key of this.gotRewards) {
+            this.unlockInfos(rewardKnowledgeIds(key), false);
             // key 可能是 name（经 nameMap 转 hash）或 hash 本身
             const hash = nameMap.get(key) ?? key;
             const block = blockMap.get(hash);
@@ -672,6 +675,7 @@ class Game {
                 continue; // 地图改版后砖块可能不存在
             if (block.data?.exchange || block.name === "zh-en")
                 continue;
+            this.unlockInfos(tileKnowledgeIds(block), false);
             block.data ??= {};
             block.data.got = true;
             if (block.type === TileBlockType.Reward && !/^JJZ[OI]-[12]$/.test(block.name ?? "")
@@ -680,8 +684,15 @@ class Game {
             }
             this.applyUnlockEffect(block);
         }
-        for (const key of this.destructedGates)
+        for (const key of this.destructedGates) {
+            const block = blockMap.get(nameMap.get(key) ?? key);
+            if (block)
+                this.unlockInfos(tileKnowledgeIds(block), false);
             this.destructGate(key, undefined, true);
+        }
+        const current = this.hyLayer.world.getBlock(this.hyLayer.world.currentTile.join(","));
+        if (current)
+            this.unlockInfos(tileKnowledgeIds(current), false);
         this.updateOrdinalProgress();
         this.hyLayer.needUpdate = true;
     }
@@ -813,10 +824,8 @@ class Game {
             if (!isLoading && block.data.ac)
                 this.finishAchievement(block.data.ac);
             // 知识库：方块带 data.info 解锁该 identifier；奖励名匹配也解锁
-            if (!isLoading && block.data.info)
-                this.unlockInfo(block.data.info);
-            if (!isLoading && block.name)
-                this.unlockInfo(block.name);
+            if (!isLoading)
+                this.unlockInfos(tileKnowledgeIds(block));
             if (!isLoading && !alreadyGot && block.data.getD !== undefined) {
                 this.addDeductrium(block.data.getD);
             }
@@ -912,8 +921,7 @@ class Game {
             if (tile.data?.ac)
                 this.finishAchievement(tile.data.ac);
             // 知识库：门带 data.info 解锁
-            if (tile.data?.info)
-                this.unlockInfo(tile.data.info);
+            this.unlockInfos(tileKnowledgeIds(tile));
             // dG（拆门技能）：能通过的门拆除，变为 road（旧版 delgate 逻辑）
             if (this.gotRewards.has("dG") && tile.type !== TileBlockType.Ordinal && !automaticExit) {
                 this.destructGate(name || hash, tile);
@@ -928,8 +936,8 @@ class Game {
             const block = this.hyLayer.world.getBlock(hash);
             if (block?.data?.ac)
                 this.finishAchievement(block.data.ac);
-            if (block?.data?.info)
-                this.unlockInfo(block.data.info);
+            if (block)
+                this.unlockInfos(tileKnowledgeIds(block));
             this.hyLayer.onchange?.(); // 保留存档通知
         };
     }

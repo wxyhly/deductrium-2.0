@@ -23,6 +23,8 @@ const {captureModWorlds,prepareModSave} = await import('../js/hy/mod-saves.js');
 const {authorDebugSaveMode} = await import('../js/hy/author-debug.js');
 const {activeContentWorlds, contentAchievements} = await import('../js/hy/content-catalog.js');
 const {localizedContent} = await import('../js/hy/world-content.js');
+const { savedKnowledgeId, rewardKnowledgeIds, tileKnowledgeIds } = await import('../js/pg/unlocks.js');
+const { kbFullId } = await import('../js/pg/main.js');
 
 const quiet = fn => {
     const log = console.log;
@@ -98,7 +100,7 @@ function makeGame(data, mode = 'survival', tiles = []) {
     saved = data; confirmations = 0; confirmResult = true;
     const Game = new Function('window', 'document', 'confirm', 'initialCreativeRules', 'initialSurvivalRules',
         'HSLayer', 'TTLayer', 'HyLayer', 'blockMap', 'nameMap', 'TileBlockType', 'LangMgr',
-        'ProgressLayer', 'kbFullId', 'SaveLoad', 'HSParser', 'calcMaxReachOrd', 'cmp', 'printOrd',
+        'savedKnowledgeId', 'rewardKnowledgeIds', 'tileKnowledgeIds', 'ProgressLayer', 'kbFullId', 'SaveLoad', 'HSParser', 'calcMaxReachOrd', 'cmp', 'printOrd',
         'tileColor', 'tileTextColor', 'tileDisplayText', 'stringifyDeductriumAmout',
         'editorPreview', 'editorPreviewSaveMode', 'createMapScriptState', 'parseMapScript', 'planMapScript',
         'activeWorld','activeWorldSaveMode','createCurrencyBalances','lobbyBank','redeemMapBankOffer','createMapScriptEngine',
@@ -107,7 +109,7 @@ function makeGame(data, mode = 'survival', tiles = []) {
         { location: { search: mode === 'creative' ? '?creative' : '' } }, documentBoundary,
         () => { confirmations++; return confirmResult; }, initialCreativeRules, initialSurvivalRules,
         HSBoundary, TTBoundary, HyBoundary, blockMap, nameMap, Type, LangMgr,
-        ProgressBoundary, id => id, SaveBoundary, HSParser, calcMaxReachOrd, cmp, printOrd,
+        savedKnowledgeId, rewardKnowledgeIds, tileKnowledgeIds, ProgressBoundary, kbFullId, SaveBoundary, HSParser, calcMaxReachOrd, cmp, printOrd,
         tileColor, tileTextColor, tileDisplayText, stringifyDeductriumAmout,
         false, ()=>'unused', createMapScriptState, parseMapScript, planMapScript, undefined,undefined,createCurrencyBalances,lobbyBank,redeemMapBankOffer,createMapScriptEngine,
         [],[],captureModWorlds,prepareModSave,
@@ -137,6 +139,7 @@ test('map scripts atomically grant inventory, change gates and restore without r
     assert.equal(hit(game,'script-start'),true);
     assert.deepEqual(game.mapScript.keys,['red']);
     assert.equal(game.deductrium,10); assert.equal(game.deductriumConsumed,2);
+    assert.equal(game.isInfoUnlocked('m'),true);
     assert(game.gotRewards.has('macro')); assert(game.hsLayer.applied.includes('macro'));
     assert.deepEqual(game.hsLayer.disabled,['a3']);
     assert.equal(block('opened').type,Type.Road); assert.equal(block('sign').text,'Changed');
@@ -193,6 +196,38 @@ test('script close operations override demolished gates and survive save replay'
     assert.equal(game.destructedGates.has('door'),false);
     game=makeGame(structuredClone(game.saveload.serialize()),'survival',tiles);
     assert.equal(block('door').type,Type.Gate); assert(!block('door').data.del);
+});
+
+test('survival knowledge follows earned skills and successful encounters, including old saves', () => {
+    const game = makeGame();
+    assert.equal(game.isInfoUnlocked('→'), false);
+    hit(game, 'dL');
+    assert.equal(game.isInfoUnlocked('→'), true);
+    assert.equal(game.isInfoUnlocked('b'), true);
+    assert.equal(game.isInfoUnlocked('m'), false);
+    hit(game, 'macro');
+    assert.equal(game.isInfoUnlocked('m'), true);
+    const gate = { type: Type.Gate, text: 'ℚ=ℚ', data: { p: true } };
+    assert.equal(game.hyLayer.world.onPassGate('kb-gate', gate, '99'), false);
+    assert.equal(game.isInfoUnlocked('ℚ'), false);
+    game.hsLayer.gateResult = true;
+    assert.equal(game.hyLayer.world.onPassGate('kb-gate', gate, '99'), true);
+    assert.equal(game.isInfoUnlocked('ℚ'), true);
+    blockMap.set('99', { type: Type.Road, text: { zh: 'λ', en: 'λ' }, data: { info: ['#sb', 'sym:unknown', 'mec:mod:review::guide'] } });
+    game.hyLayer.world.onStepToAnotherTile('99');
+    assert.equal(game.isInfoUnlocked('λ'), true);
+    assert.equal(game.isInfoUnlocked('#sb'), true);
+    assert.equal(game.unlockedInfos.has('sym:unknown'), false);
+    const restored = makeGame(game.saveload.serialize());
+    assert.equal(restored.isInfoUnlocked('ℚ'), true);
+    assert.equal(restored.isInfoUnlocked('λ'), true);
+    assert.equal(restored.isInfoUnlocked('mec:mod:review::guide'), true);
+    const legacy = makeGame(saveData(['dL', 'macro', '1st', 'peano'], ['aa']));
+    for (const id of ['→', 'm', 'var', '∀', 'ℕ', '#p']) assert.equal(legacy.isInfoUnlocked(id), true, id);
+    const fresh = saveData();
+    legacy.saveload.deserialize(fresh);
+    assert.equal(legacy.isInfoUnlocked('m'), false);
+    assert.equal(legacy.isInfoUnlocked('ℕ'), false);
 });
 
 test('reward callback forwards independent rewards, ignores duplicate money and loading payouts', () => {
